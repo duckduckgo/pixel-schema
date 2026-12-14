@@ -121,14 +121,6 @@ pipeline {
                                 fnm exec npm run validate-live-pixels -- "$MAIN_DIR" "${extra_args[@]}"
                                 exit_code=$?
                                 echo "validateRepo.sh exit code: $exit_code"
-                                if [[ "$LOG_UNDOCUMENTED" == "true" ]]; then
-                                    echo -e "\n*** VALIDATION RESULTS: undocumented pixels ***"
-                                    if [[ -d $MAIN_DIR/wide_events ]]; then
-                                        cat $MAIN_DIR/pixels/pixel_processing_results/undocumented_pixels.json
-                                    else
-                                        cat $MAIN_DIR/pixel_processing_results/undocumented_pixels.json
-                                    fi
-                                fi
                                 echo -e "\n*** VALIDATION RESULTS: pixel errors ***"
                                 if [[ -d $MAIN_DIR/wide_events ]]; then
                                     cat $MAIN_DIR/pixels/pixel_processing_results/pixel_errors.json

@@ -13,7 +13,7 @@ const NUM_EXAMPLE_ERRORS = 5;
 
 const argv = getArgParserWithCsv('Validates pixels from the provided CSV file', 'path to CSV file containing pixels to validate')
     .option('log-undocumented', {
-        describe: 'Log undocumented pixel counts and save their names',
+        describe: 'Save undocumented pixel names',
         type: 'boolean',
         default: false,
     })
@@ -67,11 +67,11 @@ async function main(mainDir, csvFile) {
         })
         .on('end', async () => {
             console.log(`\nDone.\nTotal pixels processed: ${processedPixels.toLocaleString('en-US')}`);
+            console.log(`Undocumented pixels: ${undocumentedPixels.size.toLocaleString('en-US')}`);
             console.log(`Pixels with validation errors: ${Object.keys(pixelErrors).length.toLocaleString('en-US')}`);
 
             const undocumentedPixelsPath = fileUtils.getUndocumentedPixelsPath(pixelsConfigDir);
             if (argv['log-undocumented']) {
-                console.log(`Undocumented pixels: ${undocumentedPixels.size.toLocaleString('en-US')}`);
                 fs.writeFileSync(undocumentedPixelsPath, JSON.stringify(Array.from(undocumentedPixels), null, 4));
             } else {
                 fs.rmSync(undocumentedPixelsPath, { force: true });
@@ -83,9 +83,7 @@ async function main(mainDir, csvFile) {
 
 function saveResult(pixelRequestFormat, result) {
     if (result.status === PIXEL_VALIDATION_RESULT.UNDOCUMENTED) {
-        if (argv['log-undocumented']) {
-            undocumentedPixels.add(pixelRequestFormat);
-        }
+        undocumentedPixels.add(pixelRequestFormat);
     } else if (result.status === PIXEL_VALIDATION_RESULT.VALIDATION_FAILED) {
         const prefix = result.prefixForErrors;
         if (!prefix || !result.errors || !result.errors.length) {

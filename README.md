@@ -156,8 +156,7 @@ Note:
     * Formatting: `npx prettier ${path to file relative to PackageFolder/ directory} --check`
 
 ### Live Pixel Validation
-Pixels with versions below the configured target are skipped before looking up their definitions, so they aren't classified as undocumented.
-Undocumented pixels aren't logged by default. Pass `--log-undocumented` to either validation tool to include them.
+Live validation checks pixels against your definitions, skipping traffic older than your configured target version.
 
 #### Validating Pixels from Client Logs
 This is the quickest method to validate any new definitions you are working on. Steps:
@@ -175,12 +174,19 @@ This is the quickest method to validate any new definitions you are working on. 
         * On Windows this is currently `'Log: Debug: Published Pixel'`
     * Full example for Android: `npm run validate-pixel-debug-logs . output.log 'Pixel url request: https://improving.duckduckgo.com/t/'`
 
+  Undocumented pixels are hidden from debug-log output by default. To show them, pass `--log-undocumented` to the validation tool.
+  When using an npm script, put `--` before the script arguments so npm forwards the option:
+  ```
+  $ npm run validate-pixel-debug-logs -- . output.log 'Pixel url request: https://improving.duckduckgo.com/t/' --log-undocumented
+  ```
+
 #### Validating Pixels in Clickhouse
 **Jenkins Job**:
 To avoid having to put your pixel defintions on a dev node and setup there, simply use the
 [Dev Pixel Validation](https://jenkins.duckduckgo.com/job/Privacy/job/Dev%20Pixel%20Validation/) Jenkins job:
 * Select Build with Parameters
 * Input params as needed for your setup
+* Enable `LOG_UNDOCUMENTED` to save the undocumented pixel names
 * Click Build
 * Grab a coffee if validating all pixels
 
@@ -193,7 +199,7 @@ To avoid having to put your pixel defintions on a dev node and setup there, simp
     $ npm run preprocess-defs <Path to your client repo's PixelDefintions>
     $ npm run fetch-clickhouse-data <Path to your client repo's PixelDefintions>
     ```
-    * Optionally, you can also pass in a specific pixel prefix you are intersted in to avoid fetching all pixels - this will speed up both the Clickhouse fetching script and the validation
+    * Optionally, you can also pass in a specific pixel prefix you are interested in to avoid fetching all pixels - this will speed up both the Clickhouse fetching script and the validation
     * Example: `npm run fetch-clickhouse-data ../apple-browsers/iOS/PixelDefinitions/ m.subscription.tier-options`
 
 4. Validate: `./scripts/revalidateRepo.sh <Path to your client repo's PixelDefintions>`
@@ -201,11 +207,12 @@ To avoid having to put your pixel defintions on a dev node and setup there, simp
 
 As needed, you can re-run step 4 and step 5 after updating your definitions.
 
-To also log the undocumented pixel count and save their names to `undocumented_pixels.json`, run:
+Each run reports the number of distinct undocumented pixels, but doesn't save their names by default.
+To also save their names to `undocumented_pixels.json`, add `--log-undocumented` to step 4:
 ```
-$ npm run validate-live-pixels -- <Path to your client repo's PixelDefintions> --log-undocumented
+$ ./scripts/revalidateRepo.sh <Path to your client repo's PixelDefintions> --log-undocumented
 ```
-The dev Jenkins job exposes the same option as `LOG_UNDOCUMENTED`. Without the option, validation removes any previous undocumented-pixel output file.
+Without the option, validation removes any previous undocumented-pixel output file so it can't be mistaken for the current results.
 
 ## License
 DuckDuckGo Pixels Schema is distributed under the [Apache 2.0 License](LICENSE).

@@ -292,10 +292,13 @@ export class LivePixelsValidator {
     validatePixel(pixel, params, headerVersion = null) {
         this.#initPixelState();
         if (this.#defsVersionKey && this.#defsVersion) {
-            const normalizedParams = Object.fromEntries(
-                Object.entries(parseParams(params)).map(([key, value]) => [this.#getNormalizedVal(key), value]),
-            );
-            if (this.#isOutdatedVersion(normalizedParams[this.#defsVersionKey], headerVersion)) {
+            let pixelVersion;
+            for (const [key, value] of Object.entries(parseParams(params))) {
+                if (this.#getNormalizedVal(key) === this.#defsVersionKey) {
+                    pixelVersion = value;
+                }
+            }
+            if (this.#isOutdatedVersion(pixelVersion, headerVersion)) {
                 this.#currentPixelState.status = PIXEL_VALIDATION_RESULT.OLD_APP_VERSION;
                 return this.#currentPixelState;
             }

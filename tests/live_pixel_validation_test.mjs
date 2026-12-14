@@ -384,6 +384,26 @@ describe('App version outdated', () => {
     tokenizePixelDefs(pixelDefs, tokenizedDefs);
     const liveValidator = new LivePixelsValidator(tokenizedDefs, productDefWithVersion, {}, paramsValidator);
 
+    it('skips documented experiments with an old header version before validating their parameters', () => {
+        const experiments = { activeExperiments: { example: { cohorts: ['control'], metrics: {} } } };
+        const validator = new LivePixelsValidator({}, productDefWithVersion, experiments, paramsValidator);
+        const pixel = 'experiment_enroll_example_control';
+        const params = 'enrollmentDate=not_a_date';
+        const withoutHeader = validator.validatePixel(pixel, params);
+        const withOldHeader = validator.validatePixel(pixel, params, '1.5.0');
+
+        expect(withoutHeader.status).to.equal(PIXEL_VALIDATION_RESULT.VALIDATION_FAILED);
+        expect(withoutHeader.errors).not.to.be.empty;
+        expect(withOldHeader.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+        expect(withOldHeader.errors).to.be.empty;
+    });
+
+    it('skips an undocumented experiment with an old header version', () => {
+        const pixel = 'experiment_enroll_x';
+        expect(liveValidator.validatePixel(pixel, '').status).to.equal(PIXEL_VALIDATION_RESULT.UNDOCUMENTED);
+        expect(liveValidator.validatePixel(pixel, '', '1.5.0').status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+    });
+
     it('older app version should return OLD_APP_VERSION status', () => {
         const prefix = 'versionedPixel';
         const params = 'appVersion=1.5.0&param1=test';
@@ -413,6 +433,20 @@ describe('App version outdated', () => {
         const prefix = 'versionedPixel';
         const params = 'param1=test';
         const pixelStatus = liveValidator.validatePixel(prefix, params);
+
+        expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+        expect(pixelStatus.errors).to.be.empty;
+    });
+
+    it('normalizes version keys when checking undocumented pixels', () => {
+        const caseInsensitiveValidator = new LivePixelsValidator(
+            {},
+            { ...productDefWithVersion, forceLowerCase: true },
+            {},
+            paramsValidator,
+        );
+
+        const pixelStatus = caseInsensitiveValidator.validatePixel('removedPixel', 'APPVERSION=1.5.0');
 
         expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
         expect(pixelStatus.errors).to.be.empty;
