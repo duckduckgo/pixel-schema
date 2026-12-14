@@ -384,6 +384,26 @@ describe('App version outdated', () => {
     tokenizePixelDefs(pixelDefs, tokenizedDefs);
     const liveValidator = new LivePixelsValidator(tokenizedDefs, productDefWithVersion, {}, paramsValidator);
 
+    it('skips documented experiments with an old header version before validating their parameters', () => {
+        const experiments = { activeExperiments: { example: { cohorts: ['control'], metrics: {} } } };
+        const validator = new LivePixelsValidator({}, productDefWithVersion, experiments, paramsValidator);
+        const pixel = 'experiment_enroll_example_control';
+        const params = 'enrollmentDate=not_a_date';
+        const withoutHeader = validator.validatePixel(pixel, params);
+        const withOldHeader = validator.validatePixel(pixel, params, '1.5.0');
+
+        expect(withoutHeader.status).to.equal(PIXEL_VALIDATION_RESULT.VALIDATION_FAILED);
+        expect(withoutHeader.errors).not.to.be.empty;
+        expect(withOldHeader.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+        expect(withOldHeader.errors).to.be.empty;
+    });
+
+    it('skips an undocumented experiment with an old header version', () => {
+        const pixel = 'experiment_enroll_x';
+        expect(liveValidator.validatePixel(pixel, '').status).to.equal(PIXEL_VALIDATION_RESULT.UNDOCUMENTED);
+        expect(liveValidator.validatePixel(pixel, '', '1.5.0').status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+    });
+
     it('older app version should return OLD_APP_VERSION status', () => {
         const prefix = 'versionedPixel';
         const params = 'appVersion=1.5.0&param1=test';
@@ -393,10 +413,75 @@ describe('App version outdated', () => {
         expect(pixelStatus.errors).to.be.empty;
     });
 
+    for (const [description, params, headerVersion, expectedStatus] of [
+        ['old pixel version', 'appVersion=1.5.0', null, PIXEL_VALIDATION_RESULT.OLD_APP_VERSION],
+        ['old header version', '', '1.5.0', PIXEL_VALIDATION_RESULT.OLD_APP_VERSION],
+        ['current pixel version', 'appVersion=2.0.0', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['missing version', '', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['invalid pixel version', 'appVersion=invalid', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['pixel version overriding old header', 'appVersion=2.0.0', '1.5.0', PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['old Base64 version', `appVersion=${Buffer.from('1.5.0').toString('base64')}`, null, PIXEL_VALIDATION_RESULT.OLD_APP_VERSION],
+        ['current Base64 version', `appVersion=${Buffer.from('2.0.0').toString('base64')}`, null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['newer Base64 version', `appVersion=${Buffer.from('2.1.0').toString('base64')}`, null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['unpadded Base64 version', 'appVersion=MS41LjA', null, PIXEL_VALIDATION_RESULT.OLD_APP_VERSION],
+        ['malformed Base64 characters', 'appVersion=MS41LjA=!', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['excessive Base64 padding', 'appVersion=MS41LjA===', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['noncanonical Base64 padding bits', 'appVersion=MS41LjB=', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        [
+            'Base64 non-version text',
+            `appVersion=${Buffer.from('not-a-version').toString('base64')}`,
+            null,
+            PIXEL_VALIDATION_RESULT.UNDOCUMENTED,
+        ],
+        ['encoded header metadata', '', Buffer.from('1.5.0').toString('base64'), PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        [
+            'current Base64 version overriding old header',
+            `appVersion=${Buffer.from('2.0.0').toString('base64')}`,
+            '1.5.0',
+            PIXEL_VALIDATION_RESULT.UNDOCUMENTED,
+        ],
+    ]) {
+        it(`unknown pixel with ${description} should return the appropriate status`, () => {
+            const pixelStatus = liveValidator.validatePixel('removedPixel', params, headerVersion);
+
+            expect(pixelStatus.status).to.equal(expectedStatus);
+            expect(pixelStatus.errors).to.be.empty;
+        });
+    }
+
     it('missing app version should return OLD_APP_VERSION status by default', () => {
         const prefix = 'versionedPixel';
         const params = 'param1=test';
         const pixelStatus = liveValidator.validatePixel(prefix, params);
+
+        expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+        expect(pixelStatus.errors).to.be.empty;
+    });
+
+    it('normalizes version keys when checking undocumented pixels', () => {
+        const caseInsensitiveValidator = new LivePixelsValidator(
+            {},
+            { ...productDefWithVersion, forceLowerCase: true },
+            {},
+            paramsValidator,
+        );
+
+        const pixelStatus = caseInsensitiveValidator.validatePixel('removedPixel', 'APPVERSION=1.5.0');
+
+        expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+        expect(pixelStatus.errors).to.be.empty;
+    });
+
+    it('decodes Base64 versions before case normalization', () => {
+        const caseInsensitiveValidator = new LivePixelsValidator(
+            {},
+            { ...productDefWithVersion, forceLowerCase: true },
+            {},
+            paramsValidator,
+        );
+        const encodedVersion = Buffer.from('1.5.0').toString('base64');
+
+        const pixelStatus = caseInsensitiveValidator.validatePixel('removedPixel', `APPVERSION=${encodedVersion}`);
 
         expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
         expect(pixelStatus.errors).to.be.empty;
@@ -474,6 +559,18 @@ describe('App version outdated', () => {
         expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.VALIDATION_FAILED);
         expect(pixelStatus.errors.map((e) => e.error)).to.have.members(expectedErrors);
         expect(pixelStatus.errors.map((e) => e.example)).to.have.members([params]);
+    });
+
+    it('checks schema-decoded versions for freshness', () => {
+        const encodedDefs = {};
+        tokenizePixelDefs({ encodedPixel: { parameters: [{ key: 'appVersion', type: 'string', encoding: 'base64' }] } }, encodedDefs);
+        const encodedValidator = new LivePixelsValidator(encodedDefs, productDefWithVersion, {}, paramsValidator);
+        const encodedVersion = Buffer.from('1.5.0').toString('base64');
+
+        const pixelStatus = encodedValidator.validatePixel('encodedPixel', `appVersion=${encodedVersion}`);
+
+        expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+        expect(pixelStatus.errors).to.be.empty;
     });
 });
 
