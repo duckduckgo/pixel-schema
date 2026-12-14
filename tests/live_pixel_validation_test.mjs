@@ -420,6 +420,26 @@ describe('App version outdated', () => {
         ['missing version', '', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
         ['invalid pixel version', 'appVersion=invalid', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
         ['pixel version overriding old header', 'appVersion=2.0.0', '1.5.0', PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['old Base64 version', `appVersion=${Buffer.from('1.5.0').toString('base64')}`, null, PIXEL_VALIDATION_RESULT.OLD_APP_VERSION],
+        ['current Base64 version', `appVersion=${Buffer.from('2.0.0').toString('base64')}`, null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['newer Base64 version', `appVersion=${Buffer.from('2.1.0').toString('base64')}`, null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['unpadded Base64 version', 'appVersion=MS41LjA', null, PIXEL_VALIDATION_RESULT.OLD_APP_VERSION],
+        ['malformed Base64 characters', 'appVersion=MS41LjA=!', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['excessive Base64 padding', 'appVersion=MS41LjA===', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        ['noncanonical Base64 padding bits', 'appVersion=MS41LjB=', null, PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        [
+            'Base64 non-version text',
+            `appVersion=${Buffer.from('not-a-version').toString('base64')}`,
+            null,
+            PIXEL_VALIDATION_RESULT.UNDOCUMENTED,
+        ],
+        ['encoded header metadata', '', Buffer.from('1.5.0').toString('base64'), PIXEL_VALIDATION_RESULT.UNDOCUMENTED],
+        [
+            'current Base64 version overriding old header',
+            `appVersion=${Buffer.from('2.0.0').toString('base64')}`,
+            '1.5.0',
+            PIXEL_VALIDATION_RESULT.UNDOCUMENTED,
+        ],
     ]) {
         it(`unknown pixel with ${description} should return the appropriate status`, () => {
             const pixelStatus = liveValidator.validatePixel('removedPixel', params, headerVersion);
@@ -447,6 +467,21 @@ describe('App version outdated', () => {
         );
 
         const pixelStatus = caseInsensitiveValidator.validatePixel('removedPixel', 'APPVERSION=1.5.0');
+
+        expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
+        expect(pixelStatus.errors).to.be.empty;
+    });
+
+    it('decodes Base64 versions before case normalization', () => {
+        const caseInsensitiveValidator = new LivePixelsValidator(
+            {},
+            { ...productDefWithVersion, forceLowerCase: true },
+            {},
+            paramsValidator,
+        );
+        const encodedVersion = Buffer.from('1.5.0').toString('base64');
+
+        const pixelStatus = caseInsensitiveValidator.validatePixel('removedPixel', `APPVERSION=${encodedVersion}`);
 
         expect(pixelStatus.status).to.equal(PIXEL_VALIDATION_RESULT.OLD_APP_VERSION);
         expect(pixelStatus.errors).to.be.empty;

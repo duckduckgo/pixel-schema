@@ -85,8 +85,19 @@ export class LivePixelsValidator {
         if (!this.#defsVersionKey || !this.#defsVersion) return false;
 
         const validHeaderVersion = headerVersion && validateVersion(headerVersion) ? headerVersion : null;
-        const version = pixelVersion || validHeaderVersion;
+        let version = pixelVersion || validHeaderVersion;
         if (!version) return versionRequired;
+
+        if (typeof pixelVersion === 'string' && !validateVersion(pixelVersion)) {
+            const decodedBytes = Buffer.from(pixelVersion, 'base64');
+            const encodedVersion = decodedBytes.toString('base64');
+            if (pixelVersion === encodedVersion || pixelVersion === encodedVersion.replace(/=+$/, '')) {
+                const decodedVersion = decodedBytes.toString('utf8');
+                if (validateVersion(decodedVersion)) {
+                    version = decodedVersion;
+                }
+            }
+        }
 
         return validateVersion(version) && compareVersions(version, this.#defsVersion) === -1;
     }
