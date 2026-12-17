@@ -27,8 +27,16 @@ The document has three parts:
 
 - **No identifying data.** Never send personal data, URLs, domains, page titles, search queries,
   or anything that identifies a user, device, install or session.
+- **Don't fire on specific sites.** A pixel that fires only on certain sites reveals what the user
+  browses, even when it carries no URL. This is allowed only in limited, specific cases that privacy
+  triage has agreed to.
 - **Bound every value.** A string parameter takes values from a fixed list the code controls. Never
-  send exception messages, `toString()` output or other free text.
+  send free text, such as `toString()` output or exception messages that can contain user data.
+  Standard error values are the exception: system or library error codes and error domains (such
+  as `NSError` domains), and error messages that cannot contain user data, for example a SQLite
+  error message that doesn't include the query. Use the standard `error` and `errorCode`
+  parameters described in the Pixel Privacy Guidelines, and don't invent new free-text error
+  parameters.
 - **Make every bucket crowded.** Choose numeric buckets so that each one holds many users. A bucket
   that only a few users reach identifies them.
 - **Watch the combinations.** Parameters that are each harmless can single out a user when they are
@@ -173,7 +181,7 @@ in the self-assessment.
 - Apply [A2](#a2-self-service-shape) to each new pixel, and to each existing pixel that gains a
   parameter.
 - Flag names that suggest identifying data: `url`, `domain`, `query`, `timestamp`, `*_id`,
-  `message`, `cohort`, `atb`, `days_since_install`.
+  `message`, `cohort`, `atb`, `days_since_install`. Standard error values (A1) are allowed.
 - Apply [A6](#a6-reviewed-exceptions-privacyreview) to pixels that have a `privacyReview` link.
 - **When a fix keeps what the pixel measures,** apply it to the definition and to the code that
   builds the parameters.
