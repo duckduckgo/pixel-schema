@@ -24,6 +24,8 @@ const WIDE_EVENT_BASE_SECTIONS = ['app', 'service'];
 const WIDE_EVENT_EVENT_SECTIONS = ['context', 'journey'];
 const WIDE_EVENT_DISALLOWED_EVENT_SECTIONS = [...WIDE_EVENT_BASE_SECTIONS, 'global'];
 
+// Reads only the static `required` list. Conditional requirements (if/then/else) are not included,
+// e.g. global.platform, so callers must add those keys themselves
 function getSectionRequiredKeysFromMetaSchema(sectionName) {
     const schemaDefName = `${sectionName}SchemaProperty`;
     const sectionDef = wideEventSchema?.$defs?.[schemaDefName];
