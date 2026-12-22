@@ -15,6 +15,7 @@ Note: The effort to define our pixels is on-going. Not all our product repositor
   - [Experiment pixels](#experiment-pixels)
   - [All other pixels](#all-other-pixels)
 - [Trigger classification guide](./docs/trigger-classification.md)
+- [Pixel privacy checklist](./docs/privacy-checklist.md)
 - [Validation](#validation)
   - [Pre-requisites](#pre-requisites)
   - [Validating Definitions](#validating-definitions)
