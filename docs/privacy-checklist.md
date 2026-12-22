@@ -6,14 +6,15 @@ coding agents across DuckDuckGo's apps. Each app repository's pixel guide and it
 `verify-pixel-privacy` skill link here and add only platform specifics: registry paths, validation
 commands, the triage label and the platform's high-frequency code paths.
 
-The internal privacy guidelines and self-service criteria are the authority. This checklist restates
-them for day-to-day use and links to them:
+The internal privacy guidelines, the self-service criteria and the rules of the automated privacy
+review are the authority. This checklist restates them for day-to-day use and links to the
+documents:
 
 - [Pixel Privacy Guidelines](https://app.asana.com/1/137249556945/project/378789298990262/task/1200583483841269)
 - [Self-service options for pixels](https://app.asana.com/1/137249556945/project/1207561877052131/task/1204183303908740)
 - [Pixel triage using the pixel registry](https://app.asana.com/1/137249556945/project/69071770703008/task/1208615048491217)
 
-If this checklist and those documents disagree, they win. Fix the checklist.
+If this checklist and those sources disagree, they win. Fix the checklist.
 
 ## A. Rules
 
@@ -23,14 +24,15 @@ If this checklist and those documents disagree, they win. Fix the checklist.
   or anything that identifies a user, device, install or session.
 - **Don't fire on specific sites.** A pixel that fires only on certain sites reveals what the user
   browses, even when it carries no URL. This includes UI that only appears on specific sites.
-  DuckDuckGo's own pages are excepted. Any other case needs privacy triage to agree to it.
-- **Bound every value.** A string parameter takes values from a fixed list the code controls. Never
-  send free text, such as `toString()` output or exception messages that can contain user data.
-  Standard error values are the exception: system or library error codes and error domains (such
-  as `NSError` domains), and error messages that cannot contain user data, for example a SQLite
-  error message that doesn't include the query. Use the standard `error` and `errorCode`
-  parameters described in the Pixel Privacy Guidelines, and don't invent new free-text error
-  parameters.
+  DuckDuckGo's own pages are excepted. Any other site-specific pixel warrants a discussion in
+  privacy triage.
+- **Bound every value.** A string parameter takes values from a fixed list the code controls. Avoid
+  sending free text, such as `toString()` output or exception messages that can contain user data.
+  Where free text is genuinely needed, the pixel isn't self-service: privacy triage weighs the risk,
+  and [A5](#a5-needing-human-triage-is-the-users-choice) applies. Standard error values are fine:
+  system or library error codes and error domains (such as `NSError` domains), and error messages
+  that cannot contain user data, for example a SQLite error message that doesn't include the query.
+  Use the platform's standard error parameters where it has them.
 - **Make every bucket crowded.** Choose numeric buckets so that each one holds many users. A bucket
   that only a few users reach identifies them.
 - **Watch the combinations.** Parameters that are each harmless can single out a user when they are
@@ -87,7 +89,6 @@ Don't send a pixel per occurrence for events that can happen many times per sess
 
 - events with the `page_load`, `new_tab`, `search_ddg` or `web_detection` triggers (see the
   [trigger classification guide](./trigger-classification.md))
-- `startup` and `exception` pixels without a daily suffix
 - `scheduled` or `feature_lifecycle` pixels that fire on every cycle, such as each sync
 - anything fired inside a loop or a retry
 
@@ -110,7 +111,8 @@ Choose, in this order:
 
 This is a recommended practice rather than a self-service rule.
 
-- Start from the product question the data must answer.
+- Start from the product question the data must answer, and check whether an existing pixel already
+  answers it ([B2](#b2-reuse)).
 - Prefer one pixel that measures the outcome of a whole flow over a pixel for every interaction in
   it. For example, a `result` enum such as `completed|abandoned|error`, optionally with a
   `furthest_step` enum.
@@ -130,8 +132,8 @@ writing it. Tell the person asking for it:
   several interaction pixels, or dropping the parameter
 - what each alternative loses
 
-Build the version that needs human triage only if they explicitly choose it, and record that choice
-in the self-assessment ([B5](#b5-self-assessment)).
+Build the version that needs human triage only if they explicitly choose it, and note that choice in
+the PR description in one line: the pixel, the rule it fails and that the version was chosen.
 
 An agent that can't ask, for example in an unattended run, builds the self-service alternative and
 reports the trade-off. If no alternative answers the question, it stops and waits for a person.
@@ -166,17 +168,23 @@ gh pr list --state open --json number,headRefName,baseRefName,isDraft,labels
 A PR whose base branch is another open PR's head branch is stacked on it. A standalone PR is the top
 of its own stack. "The top PR" below covers both.
 
-- **On a lower PR:** check only this PR's own registry changes, compared with its parent branch.
+- **On a lower PR:** check only this PR's own pixel changes, in the registry and in code that fires
+  pixels, compared with its parent branch.
 - **On the top PR:** check the cumulative changes since the merge base with the default branch.
 
 If neither the pixel registry nor any code that fires pixels changed, stop.
 
 ### B2. Reuse
 
-For new pixels only, search the other platforms' pixel registries for the same pixel name and feature
-name, where checkouts of them are available. If an approved equivalent exists, match it exactly
-([A6](#a6-reviewed-exceptions-privacyreview)). If the other registries aren't available, skip this
-step and say so in the self-assessment.
+For new pixels only:
+
+- Search this platform's registry for an existing pixel that already answers the same question. If
+  there is one, use or extend it instead of adding a pixel. Extending it means the whole pixel must
+  meet [A2](#a2-self-service-shape).
+- Search the other platforms' registries for the same pixel name and feature name, where checkouts
+  of them are available. If an approved equivalent exists, match it exactly
+  ([A6](#a6-reviewed-exceptions-privacyreview)). If they aren't available, skip this search and say
+  so in the PR description.
 
 ### B3. Check
 
@@ -199,27 +207,16 @@ step and say so in the self-assessment.
 If the registry changed, run the repository's pixel definition validation and lint commands (see
 [Validation](../README.md#validation)).
 
-### B5. Self-assessment
-
-On the top PR, write a self-assessment into the PR description. For each new or changed pixel, give:
-
-- the question it answers
-- its trigger
-- its parameters and suffixes, with their enum values or buckets
-- a verdict:
-  - **pre-approved:** name the shortcut
-  - **meets the self-service rules**
-  - **needs review:** name the failing rule and record the
-    [A5](#a5-needing-human-triage-is-the-users-choice) choice
-
 ## C. Requesting triage
 
 Applying the repository's privacy triage label to a PR creates the triage task. These rules decide
 when to apply it. They use the PR list and stack from [B1](#b1-scope).
 
-### C1. Only for registry changes
+### C1. Only for pixel changes
 
-Request triage only when the top PR's changes ([B1](#b1-scope)) touch the pixel registry.
+Request triage when the stack's changes ([B1](#b1-scope)) touch the pixel registry or code that
+fires pixels, such as a new call site or new parameter values. Pixel changes may be spread across
+the stack and the code, not only in definition files.
 
 ### C2. Never on a draft
 
@@ -237,8 +234,8 @@ to the description if it isn't there already:
 If a PR in the stack already has the triage label, don't label again. Instead:
 
 1. Find the triage task link in that PR's comments.
-2. Comment on the triage task that the pixel definitions changed and the automated review needs
-   rerunning. Include the new compare link and the list of PRs in the stack.
+2. Comment on the triage task that the stack's pixel changes were updated and the automated review
+   needs rerunning. Include the new compare link and the list of PRs in the stack.
 3. If you can't comment on the task yourself, give the person you're working for that comment to
    post.
 
@@ -246,15 +243,14 @@ If a PR in the stack already has the triage label, don't label again. Instead:
 
 On the top PR, add a "Pixel changes in this stack" section to the description:
 
-- a compare link from the default branch to the top of the stack, limited to the pixel definition
-  files
+- a compare link from the default branch to the top of the stack, covering the whole stack's
+  changes, since the automated review also reads the code that fires pixels
 - the stack's PRs. Reuse the PR template's stack section where there is one.
-- the self-assessment ([B5](#b5-self-assessment))
 
 Then apply the repository's triage label.
 
-The section holds code-level information only: pixel names, parameters, the PR list and links. Never
-quote internal documents in it.
+The section holds code-level information only: the PR list and links. Never quote internal
+documents in it.
 
 ### C6. Label allowlists
 
@@ -264,12 +260,12 @@ add.
 ### C7. A lower PR merging first
 
 A lower PR may merge before triage is requested on the top of the stack. Always flag it. When you
-open, update, or are asked to merge a lower PR that changes the registry while no triage exists for
-the stack:
+open, update, or are asked to merge a lower PR with pixel changes while no triage exists for the
+stack:
 
 - add this line to that PR's description, if it isn't there already:
 
-    > Pixel triage pending: these definitions merge before triage is requested on the top of the
+    > Pixel triage pending: these pixel changes merge before triage is requested on the top of the
     > stack (#N)
 
 - tell the person you're working for
@@ -279,12 +275,15 @@ Don't search merged PRs for this.
 
 ### C8. Follow-through
 
-**If every pixel is self-service,** tell the person you're working for to:
+Always wait for the automated privacy review's result before merging. It checks more rules than this
+checklist does.
+
+**If every pixel looks self-service,** tell the person you're working for to:
 
 - add the [Self-Service Privacy Triage](https://app.asana.com/0/1211638598860853/1211638598860853)
   tag to the triage task
 - confirm the self-service verdict with their code reviewer
-- merge without waiting for privacy review
+- merge once the automated review agrees, without waiting for a privacy engineer
 
 **If any pixel needs review,** merging waits for the privacy engineer. Once the triage concludes, add
 its link to the pixel's `privacyReview` field.
